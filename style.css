@@ -192,10 +192,13 @@ footer.site .credit strong { color: var(--text); }
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--surface);
-  color: var(--accent);
+  color: #111111;
   font-size: 1.05rem;
   text-decoration: none;
   transition: color .2s, background .2s, border-color .2s, transform .2s;
+}
+[data-theme="dark"] .social-links a {
+  color: #ffffff;
 }
 .social-links a:hover,
 .social-links a:focus-visible {
