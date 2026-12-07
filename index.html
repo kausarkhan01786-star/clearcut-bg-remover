@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClearCut — Remove Image Background Instantly</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="site">
+      <div class="logo"><span class="logo-mark">✂</span>Clear<span>Cut</span></div>
+      <nav class="main">
+        <a href="#tool">Tools</a>
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <div class="header-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark / light mode" title="Dark / light mode">🌙</button>
+      </div>
+    </header>
+
+    <main class="hero" id="tool">
+      <section>
+        <span class="badge">✦ AI POWERED</span>
+        <h1>Remove image<br /><span class="accent">background instantly</span></h1>
+        <p class="lead">Get clean, professional results in seconds. Remove backgrounds from your images with the power of AI — right in your browser, no uploads to a server.</p>
+
+        <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload an image">
+          <div class="drop-icon">☁</div>
+          <span class="upload-btn">Upload an image</span>
+          <p class="drop-sub">or drag &amp; drop, or paste with Ctrl+V<br />PNG, JPG up to 20 MB</p>
+          <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        </section>
+
+        <section class="controls">
+          <label>
+            Mode
+            <select id="modeSelect">
+              <option value="ai" selected>AI (best for people &amp; objects)</option>
+              <option value="manual">Manual colour (best for solid backgrounds)</option>
+            </select>
+          </label>
+          <label id="toleranceWrap" class="hidden">
+            Tolerance <span id="toleranceValue">40</span>
+            <input id="tolerance" type="range" min="5" max="120" value="40" />
+          </label>
+        </section>
+
+        <p id="status" class="status" role="status"></p>
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="previews">
+          <figure>
+            <span class="tag">Before</span>
+            <div class="preview-box"><img id="originalImg" alt="Original image preview" /><span>Your image will appear here</span></div>
+          </figure>
+          <figure>
+            <span class="tag after">After</span>
+            <div class="preview-box checkerboard" id="resultBox"><img id="resultImg" alt="Background removed result" /><span>Result will appear here</span></div>
+          </figure>
+        </div>
+
+        <div class="card-actions">
+          <button id="removeBtn" class="primary" disabled>✦ Remove BG</button>
+          <button id="editBgBtn" class="ghost" type="button">🖼 Edit background</button>
+          <button id="downloadBtn" class="ghost" disabled>⬇ Download PNG</button>
+        </div>
+
+        <div id="bgPanel" class="bg-panel hidden">
+          <span>Background colour</span>
+          <input id="bgColor" type="color" value="#ffffff" />
+          <button id="transparentBgBtn" type="button">Transparent</button>
+        </div>
+      </section>
+    </main>
+
+    <section class="features" id="features">
+      <div class="feature">
+        <div class="feature-icon">⚡</div>
+        <div><h3>Fast AI processing</h3><p>Get your background removed in just a few seconds.</p></div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">▦</div>
+        <div><h3>Transparent PNG</h3><p>High-quality transparent images ready for your creative projects.</p></div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🛡</div>
+        <div><h3>Private &amp; secure</h3><p>Your images never leave your computer. We never store your files.</p></div>
+      </div>
+    </section>
+
+    <footer class="site" id="how">ClearCut — upload or paste an image, remove the background, download a transparent PNG.</footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
