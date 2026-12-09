@@ -410,7 +410,7 @@ function initWatermarkPage() {
   function paintDot(pos) {
     const radius = (Number(brushSize.value) / 2) * pos.scale;
     maskCtx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
-    maskCtx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+    maskCtx.fillStyle = 'rgba(239, 68, 68, 0.62)';
     maskCtx.beginPath();
     maskCtx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
     maskCtx.fill();
@@ -418,7 +418,7 @@ function initWatermarkPage() {
 
   function paintLine(from, to) {
     maskCtx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
-    maskCtx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    maskCtx.strokeStyle = 'rgba(239, 68, 68, 0.62)';
     maskCtx.lineWidth = Number(brushSize.value) * to.scale;
     maskCtx.lineCap = 'round';
     maskCtx.lineJoin = 'round';
@@ -450,7 +450,7 @@ function initWatermarkPage() {
       maskCtx.globalCompositeOperation = 'source-over';
       maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
       maskCtx.drawImage(rectSnapshot, 0, 0);
-      maskCtx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+      maskCtx.fillStyle = 'rgba(239, 68, 68, 0.62)';
       maskCtx.fillRect(
         Math.min(rectStart.x, pos.x), Math.min(rectStart.y, pos.y),
         Math.abs(pos.x - rectStart.x), Math.abs(pos.y - rectStart.y)
@@ -487,8 +487,11 @@ function initWatermarkPage() {
       const x = preset.endsWith('right') ? w - marginX - boxW : marginX;
       const y = preset.startsWith('bottom') ? h - marginY - boxH : marginY;
       maskCtx.globalCompositeOperation = 'source-over';
-      maskCtx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+      maskCtx.fillStyle = 'rgba(239, 68, 68, 0.62)';
       maskCtx.fillRect(x, y, boxW, boxH);
+      maskCtx.strokeStyle = 'rgba(220, 38, 38, 0.95)';
+      maskCtx.lineWidth = Math.max(2, w / 400);
+      maskCtx.strokeRect(x, y, boxW, boxH);
       hasSelection = true;
       refreshButtons();
       setStatus('Corner selected. Adjust with the brush/eraser if needed, then click "Remove Watermark".');

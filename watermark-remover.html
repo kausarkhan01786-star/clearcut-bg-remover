@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClearCut — Watermark Remover</title>
   <meta name="description" content="Remove a watermark, logo or unwanted text from your own image. Upload or paste, paint over the watermark, and download the cleaned image. Everything runs in your browser." />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
 </head>
 <body>
@@ -49,27 +49,28 @@
 
       <section class="card wm-card">
         <div class="wm-toolbar" role="toolbar" aria-label="Watermark selection tools">
-          <div class="tool-group" role="group" aria-label="Tool">
+          <div class="tool-segment" role="group" aria-label="Tool">
             <button id="brushTool" class="tool-btn active" type="button" disabled>🖌 Brush</button>
             <button id="rectTool" class="tool-btn" type="button" disabled>▭ Rectangle</button>
             <button id="eraserTool" class="tool-btn" type="button" disabled>⌫ Eraser</button>
           </div>
-          <label class="brush-size">
-            Brush size <span id="brushSizeValue">36</span>
-            <input id="brushSize" type="range" min="6" max="160" value="36" disabled />
-          </label>
-          <div class="tool-group">
-            <button id="undoBtn" class="tool-btn" type="button" disabled>↩ Undo</button>
-            <button id="clearMaskBtn" class="tool-btn" type="button" disabled>Clear selection</button>
+          <div class="wm-toolbar-row">
+            <label class="brush-size">
+              <span>Brush size <span id="brushSizeValue">36</span></span>
+              <input id="brushSize" type="range" min="6" max="160" value="36" disabled />
+            </label>
+            <div class="tool-group">
+              <button id="undoBtn" class="tool-btn" type="button" disabled>↩ Undo</button>
+              <button id="clearMaskBtn" class="tool-btn" type="button" disabled>Clear selection</button>
+            </div>
           </div>
-        </div>
-
-        <div class="wm-presets" aria-label="Quick select a corner watermark">
-          <span>Quick select:</span>
-          <button class="preset-btn" type="button" data-preset="bottom-right" disabled>Bottom-right</button>
-          <button class="preset-btn" type="button" data-preset="bottom-left" disabled>Bottom-left</button>
-          <button class="preset-btn" type="button" data-preset="top-right" disabled>Top-right</button>
-          <button class="preset-btn" type="button" data-preset="top-left" disabled>Top-left</button>
+          <div class="wm-presets" aria-label="Quick select a corner watermark">
+            <span>Quick select:</span>
+            <button class="preset-btn" type="button" data-preset="bottom-right" disabled>Bottom-right</button>
+            <button class="preset-btn" type="button" data-preset="bottom-left" disabled>Bottom-left</button>
+            <button class="preset-btn" type="button" data-preset="top-right" disabled>Top-right</button>
+            <button class="preset-btn" type="button" data-preset="top-left" disabled>Top-left</button>
+          </div>
         </div>
 
         <div id="stage" class="wm-stage">
@@ -114,6 +115,6 @@
     </footer>
   </div>
 
-  <script src="watermark.js"></script>
+  <script src="watermark.js?v=3"></script>
 </body>
 </html>
