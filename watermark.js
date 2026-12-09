@@ -1,6 +1,7 @@
 // ClearCut — Watermark Remover
-// Upload / paste / drag an image, paint over the watermark (brush, rectangle
-// or a quick corner preset), and the marked area is rebuilt from the
+// Upload / paste / drag an image and click Remove Watermark: the image is
+// scanned, watermarks are detected automatically, and the marked area is
+// rebuilt from the
 // surrounding pixels with a multi-scale "smart fill" (pyramid inpainting):
 // the image is repeatedly halved so colour information from around the
 // watermark can flow into it, then each level is refined back up to full
@@ -189,6 +190,158 @@ function inpaintImageData(data, width, height, maskInput) {
   return full.unknown.length;
 }
 
+
+// ---------------------------------------------------------------------------
+// Automatic watermark detection (pure, no DOM)
+// Watermarks are usually a semi-transparent white/black/grey overlay, so
+// their pixels are (a) fairly neutral in colour, (b) clearly brighter or
+// darker than their local surroundings, and (c) form text/logo-shaped
+// clusters. We flag candidate pixels by local contrast, group them into
+// components, keep the components that look like text or a logo, and — when
+// several kept components line up like a line of text — extend along that
+// line with a lower threshold to catch faint letters at the ends.
+// Returns { mask, regions, coverage }.
+// ---------------------------------------------------------------------------
+
+function boxBlurGray(src, width, height, radius) {
+  const integ = new Float64Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += src[y * width + x];
+      integ[(y + 1) * (width + 1) + x + 1] = integ[y * (width + 1) + x + 1] + row;
+    }
+  }
+  const out = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius), x1 = Math.min(width, x + radius + 1);
+      const y0 = Math.max(0, y - radius), y1 = Math.min(height, y + radius + 1);
+      const sum = integ[y1 * (width + 1) + x1] - integ[y0 * (width + 1) + x1] -
+                  integ[y1 * (width + 1) + x0] + integ[y0 * (width + 1) + x0];
+      out[y * width + x] = sum / ((x1 - x0) * (y1 - y0));
+    }
+  }
+  return out;
+}
+
+function detectWatermarkMask(data, width, height) {
+  const total = width * height;
+  const gray = new Float32Array(total);
+  const spread = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    spread[i] = Math.max(r, g, b) - Math.min(r, g, b);
+  }
+  const blurRadius = Math.max(8, Math.min(20, Math.round(width / 100)));
+  const blur = boxBlurGray(gray, width, height, blurRadius);
+  const isOverlayPixel = (i) =>
+    (gray[i] >= 160 || gray[i] <= 115) && spread[i] <= 42;
+
+  const cand = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (Math.abs(gray[i] - blur[i]) >= 18 && isOverlayPixel(i)) cand[i] = 1;
+  }
+
+  const groupRadius = Math.max(2, Math.round(width / 400));
+  const grouped = dilateMask(cand, width, height, groupRadius);
+  const seen = new Uint8Array(total);
+  const mask = new Uint8Array(total);
+  const kept = [];
+  const minCand = Math.max(40, Math.round(total * 0.00012));
+  const minHeight = Math.max(12, Math.round(height * 0.021));
+
+  for (let s = 0; s < total; s++) {
+    if (!grouped[s] || seen[s]) continue;
+    const stack = [s];
+    seen[s] = 1;
+    const pixels = [];
+    let candCount = 0, spreadSum = 0, diffSum = 0;
+    let minX = width, maxX = 0, minY = height, maxY = 0;
+    while (stack.length) {
+      const idx = stack.pop();
+      pixels.push(idx);
+      const x = idx % width;
+      const y = (idx - x) / width;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (cand[idx]) {
+        candCount++;
+        spreadSum += spread[idx];
+        diffSum += Math.abs(gray[idx] - blur[idx]);
+      }
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const ni = ny * width + nx;
+          if (grouped[ni] && !seen[ni]) { seen[ni] = 1; stack.push(ni); }
+        }
+      }
+    }
+    const bw = maxX - minX + 1;
+    const bh = maxY - minY + 1;
+    const fill = candCount / (bw * bh);
+    const meanSpread = candCount ? spreadSum / candCount : 99;
+    const meanDiff = candCount ? diffSum / candCount : 0;
+    const keep =
+      candCount >= minCand &&
+      bw <= width * 0.55 &&
+      bh >= minHeight && bh <= height * 0.17 &&
+      fill >= 0.15 &&
+      (meanSpread <= 26 || (bh >= height * 0.06 && meanSpread <= 34)) &&
+      meanDiff >= 23;
+    if (keep) {
+      kept.push({ cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, bw, bh });
+      for (const p of pixels) mask[p] = 1;
+    }
+  }
+
+  // Text-line extension: if kept regions line up, sweep a band along the
+  // line with a lower threshold to catch faint letters the first pass missed.
+  if (kept.length >= 3) {
+    const mx = kept.reduce((a, c) => a + c.cx, 0) / kept.length;
+    const my = kept.reduce((a, c) => a + c.cy, 0) / kept.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const c of kept) {
+      sxx += (c.cx - mx) ** 2;
+      syy += (c.cy - my) ** 2;
+      sxy += (c.cx - mx) * (c.cy - my);
+    }
+    const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    let ux = Math.cos(theta), uy = Math.sin(theta);
+    const varU = sxx * ux * ux + 2 * sxy * ux * uy + syy * uy * uy;
+    const varV = sxx * uy * uy - 2 * sxy * ux * uy + syy * ux * ux;
+    if (varV > varU) { const t = ux; ux = -uy; uy = t; }
+    const ts = kept.map((c) => (c.cx - mx) * ux + (c.cy - my) * uy);
+    const vs = kept.map((c) => -(c.cx - mx) * uy + (c.cy - my) * ux);
+    const resid = Math.sqrt(vs.reduce((a, v) => a + v * v, 0) / vs.length);
+    const extent = Math.max(...ts) - Math.min(...ts);
+    const halfThick = Math.max(...kept.map((c) => c.bh)) * 0.85;
+    if (resid < halfThick && extent > width * 0.07) {
+      const tMin = Math.min(...ts) - extent * 0.55;
+      const tMax = Math.max(...ts) + extent * 0.55;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const t = (x - mx) * ux + (y - my) * uy;
+          const v = -(x - mx) * uy + (y - my) * ux;
+          if (t < tMin || t > tMax || Math.abs(v) > halfThick) continue;
+          const i = y * width + x;
+          if (Math.abs(gray[i] - blur[i]) >= 9 && isOverlayPixel(i)) mask[i] = 1;
+        }
+      }
+    }
+  }
+
+  const finalMask = dilateMask(mask, width, height, 2);
+  let covered = 0;
+  for (let i = 0; i < total; i++) if (finalMask[i]) covered++;
+  return { mask: finalMask, regions: kept.length, coverage: covered / total };
+}
+
 // ---------------------------------------------------------------------------
 // Page behaviour (browser only)
 // ---------------------------------------------------------------------------
@@ -211,6 +364,10 @@ function initWatermarkPage() {
   const undoBtn = $('undoBtn');
   const clearMaskBtn = $('clearMaskBtn');
   const removeBtn = $('removeBtn');
+  const manualRemoveBtn = $('manualRemoveBtn');
+  const manualToggle = $('manualToggle');
+  const manualPanel = $('manualPanel');
+  const scanOverlay = $('scanOverlay');
   const compareBtn = $('compareBtn');
   const downloadBtn = $('downloadBtn');
   const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
@@ -224,6 +381,7 @@ function initWatermarkPage() {
   let hasImage = false;
   let hasSelection = false;
   let hasResult = false;
+  let busy = false;
   let baseName = 'image';
   let originalCanvas = null; // first loaded image, for compare
   const undoStack = [];
@@ -248,8 +406,9 @@ function initWatermarkPage() {
 
   function refreshButtons() {
     const tools = [brushTool, rectTool, eraserTool, brushSize, clearMaskBtn, ...presetBtns];
-    tools.forEach((el) => { el.disabled = !hasImage; });
-    removeBtn.disabled = !(hasImage && hasSelection);
+    tools.forEach((el) => { el.disabled = !hasImage || busy; });
+    removeBtn.disabled = !hasImage || busy;
+    manualRemoveBtn.disabled = !(hasImage && hasSelection) || busy;
     downloadBtn.disabled = !hasResult;
     compareBtn.disabled = !hasResult;
     undoBtn.disabled = undoStack.length === 0;
@@ -307,7 +466,7 @@ function initWatermarkPage() {
     refreshButtons();
     setStatus(
       'Loaded "' + name + '" (' + width + '×' + height + '). ' +
-      'Now paint over the watermark, or use a quick-select corner button.' +
+      'Now click "Remove Watermark" — it will scan and remove watermarks automatically.' +
       (note ? ' ' + note : '')
     );
   }
@@ -377,7 +536,7 @@ function initWatermarkPage() {
     ctx.textAlign = 'right';
     ctx.fillText('© WATERMARK', 1160, 752);
     const img = new Image();
-    img.onload = () => showImage(img, 'sample-image.png', 'The watermark is in the bottom-right corner — try Quick select → Bottom-right.');
+    img.onload = () => showImage(img, 'sample-image.png', 'Click "Remove Watermark" and watch it scan.');
     img.src = canvas.toDataURL('image/png');
   });
 
@@ -429,7 +588,7 @@ function initWatermarkPage() {
   }
 
   maskCanvas.addEventListener('pointerdown', (e) => {
-    if (!hasImage) return;
+    if (!hasImage || busy || manualPanel.classList.contains('hidden')) return;
     e.preventDefault();
     maskCanvas.setPointerCapture(e.pointerId);
     pushUndo(false);
@@ -468,7 +627,7 @@ function initWatermarkPage() {
     rectSnapshot = null;
     hasSelection = selectionExists();
     refreshButtons();
-    if (hasSelection) setStatus('Selection ready. Click "Remove Watermark" — or keep painting to cover the whole watermark.');
+    if (hasSelection) setStatus('Selection ready. Click "Remove selected area" — or keep painting to cover the whole watermark.');
   }
   maskCanvas.addEventListener('pointerup', endStroke);
   maskCanvas.addEventListener('pointercancel', endStroke);
@@ -494,7 +653,7 @@ function initWatermarkPage() {
       maskCtx.strokeRect(x, y, boxW, boxH);
       hasSelection = true;
       refreshButtons();
-      setStatus('Corner selected. Adjust with the brush/eraser if needed, then click "Remove Watermark".');
+      setStatus('Corner selected. Adjust with the brush/eraser if needed, then click "Remove selected area".');
     });
   });
 
@@ -523,8 +682,14 @@ function initWatermarkPage() {
     setStatus('Undone.');
   });
 
-  // --- Remove + download ----------------------------------------------------
-  removeBtn.addEventListener('click', () => {
+  // --- Manual remove ---------------------------------------------------------
+  manualToggle.addEventListener('click', () => {
+    const opening = manualPanel.classList.contains('hidden');
+    manualPanel.classList.toggle('hidden', !opening);
+    manualToggle.setAttribute('aria-expanded', String(opening));
+  });
+
+  manualRemoveBtn.addEventListener('click', () => {
     if (!hasImage || !hasSelection) return;
     const width = imageCanvas.width;
     const height = imageCanvas.height;
@@ -543,8 +708,8 @@ function initWatermarkPage() {
       return;
     }
     pushUndo(true);
-    removeBtn.disabled = true;
-    setStatus('Removing watermark…');
+    manualRemoveBtn.disabled = true;
+    setStatus('Removing selected area…');
     // Let the status paint before the (synchronous) fill runs.
     setTimeout(() => {
       try {
@@ -562,6 +727,98 @@ function initWatermarkPage() {
         refreshButtons();
       }
     }, 30);
+  });
+
+  // --- Automatic remove: scan animation -> detect -> fill -> result --------
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  removeBtn.addEventListener('click', async () => {
+    if (!hasImage || busy) return;
+    busy = true;
+    refreshButtons();
+    maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+    hasSelection = false;
+    scanOverlay.classList.remove('hidden');
+    setStatus('Scanning image for watermarks…');
+    const started = Date.now();
+    try {
+      await wait(80); // let the scan animation start before the heavy work
+      const width = imageCanvas.width;
+      const height = imageCanvas.height;
+      // Detect on a downscaled copy so scanning stays fast on big images.
+      const scale = Math.min(1, 1024 / Math.max(width, height));
+      const aw = Math.max(1, Math.round(width * scale));
+      const ah = Math.max(1, Math.round(height * scale));
+      const analysis = document.createElement('canvas');
+      analysis.width = aw;
+      analysis.height = ah;
+      const actx = analysis.getContext('2d', { willReadFrequently: true });
+      actx.drawImage(imageCanvas, 0, 0, aw, ah);
+      const detected = detectWatermarkMask(
+        actx.getImageData(0, 0, aw, ah).data, aw, ah
+      );
+      // Keep the scan visible long enough to read as a scan.
+      await wait(Math.max(0, 1800 - (Date.now() - started)));
+
+      if (detected.regions === 0 || detected.coverage < 0.0005) {
+        scanOverlay.classList.add('hidden');
+        manualPanel.classList.remove('hidden');
+        manualToggle.setAttribute('aria-expanded', 'true');
+        setStatus('No watermark detected automatically. Paint over it with the brush below, then click "Remove selected area".', true);
+        return;
+      }
+      if (detected.coverage > 0.4) {
+        scanOverlay.classList.add('hidden');
+        manualPanel.classList.remove('hidden');
+        manualToggle.setAttribute('aria-expanded', 'true');
+        setStatus('That looks like too much of the image to remove automatically. Paint over the watermark with the brush below instead.', true);
+        return;
+      }
+
+      setStatus(
+        'Found ' + detected.regions + ' watermark area' +
+        (detected.regions === 1 ? '' : 's') + '. Removing…'
+      );
+      // Flash the detected areas in red so the user sees what was found.
+      const flash = document.createElement('canvas');
+      flash.width = aw;
+      flash.height = ah;
+      const fctx = flash.getContext('2d');
+      const flashData = fctx.createImageData(aw, ah);
+      for (let i = 0; i < aw * ah; i++) {
+        if (!detected.mask[i]) continue;
+        flashData.data[i * 4] = 239;
+        flashData.data[i * 4 + 1] = 68;
+        flashData.data[i * 4 + 2] = 68;
+        flashData.data[i * 4 + 3] = 175;
+      }
+      fctx.putImageData(flashData, 0, 0);
+      maskCtx.imageSmoothingEnabled = false;
+      maskCtx.drawImage(flash, 0, 0, width, height);
+      await wait(750);
+
+      // Full-resolution mask from the flash canvas.
+      const fullMaskData = maskCtx.getImageData(0, 0, width, height).data;
+      const mask = new Uint8Array(width * height);
+      for (let i = 0; i < width * height; i++) {
+        if (fullMaskData[i * 4 + 3] > 10) mask[i] = 1;
+      }
+      pushUndo(true);
+      const imageData = imageCtx.getImageData(0, 0, width, height);
+      inpaintImageData(imageData.data, width, height, mask);
+      imageCtx.putImageData(imageData, 0, 0);
+      maskCtx.clearRect(0, 0, width, height);
+      hasResult = true;
+      scanOverlay.classList.add('hidden');
+      setStatus('Done. Watermark removed automatically — download the cleaned PNG, or hold Compare to see the original.');
+    } catch (err) {
+      console.error(err);
+      scanOverlay.classList.add('hidden');
+      setStatus('Something went wrong: ' + err.message, true);
+    } finally {
+      busy = false;
+      refreshButtons();
+    }
   });
 
   // Hold to compare with the original image.
@@ -602,5 +859,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { inpaintImageData, dilateMask };
+  module.exports = { inpaintImageData, dilateMask, detectWatermarkMask };
 }

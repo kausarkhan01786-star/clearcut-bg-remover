@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClearCut — Watermark Remover</title>
-  <meta name="description" content="Remove a watermark, logo or unwanted text from your own image. Upload or paste, paint over the watermark, and download the cleaned image. Everything runs in your browser." />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <meta name="description" content="Remove watermarks from your own image automatically. Upload or paste, click Remove Watermark, and download the cleaned image. Everything runs in your browser." />
+  <link rel="stylesheet" href="style.css?v=5" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
 </head>
 <body>
@@ -25,9 +25,9 @@
 
     <main class="wm-hero" id="tool">
       <section>
-        <span class="badge">✦ SMART FILL</span>
+        <span class="badge">✦ AUTO DETECT</span>
         <h1>Remove image<br /><span class="accent">watermark easily</span></h1>
-        <p class="lead">Upload or paste your image, paint over the watermark, logo or unwanted text, and ClearCut fills that area from the surrounding pixels — right in your browser, no uploads to a server.</p>
+        <p class="lead">Upload or paste your image and click one button. ClearCut scans the image, finds the watermarks automatically, removes them, and shows the cleaned result — right in your browser, no uploads to a server.</p>
 
         <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload an image">
           <div class="drop-icon">☁</div>
@@ -40,43 +40,22 @@
 
         <ol class="steps" id="how">
           <li><strong>1. Upload / paste</strong> your image.</li>
-          <li><strong>2. Paint</strong> over the watermark with the brush or rectangle tool.</li>
-          <li><strong>3. Remove &amp; download</strong> the cleaned PNG.</li>
+          <li><strong>2. Click Remove Watermark</strong> — the image is scanned and every watermark found is removed automatically.</li>
+          <li><strong>3. Download</strong> the cleaned PNG.</li>
         </ol>
 
         <p id="status" class="status" role="status">Upload or paste an image to start.</p>
       </section>
 
       <section class="card wm-card">
-        <div class="wm-toolbar" role="toolbar" aria-label="Watermark selection tools">
-          <div class="tool-segment" role="group" aria-label="Tool">
-            <button id="brushTool" class="tool-btn active" type="button" disabled>🖌 Brush</button>
-            <button id="rectTool" class="tool-btn" type="button" disabled>▭ Rectangle</button>
-            <button id="eraserTool" class="tool-btn" type="button" disabled>⌫ Eraser</button>
-          </div>
-          <div class="wm-toolbar-row">
-            <label class="brush-size">
-              <span>Brush size <span id="brushSizeValue">36</span></span>
-              <input id="brushSize" type="range" min="6" max="160" value="36" disabled />
-            </label>
-            <div class="tool-group">
-              <button id="undoBtn" class="tool-btn" type="button" disabled>↩ Undo</button>
-              <button id="clearMaskBtn" class="tool-btn" type="button" disabled>Clear selection</button>
-            </div>
-          </div>
-          <div class="wm-presets" aria-label="Quick select a corner watermark">
-            <span>Quick select:</span>
-            <button class="preset-btn" type="button" data-preset="bottom-right" disabled>Bottom-right</button>
-            <button class="preset-btn" type="button" data-preset="bottom-left" disabled>Bottom-left</button>
-            <button class="preset-btn" type="button" data-preset="top-right" disabled>Top-right</button>
-            <button class="preset-btn" type="button" data-preset="top-left" disabled>Top-left</button>
-          </div>
-        </div>
-
         <div id="stage" class="wm-stage">
-          <p id="stagePlaceholder" class="wm-placeholder">Your image will appear here.<br />Then paint over the watermark.</p>
+          <p id="stagePlaceholder" class="wm-placeholder">Your image will appear here.<br />Then click Remove Watermark.</p>
           <canvas id="imageCanvas" class="wm-canvas hidden"></canvas>
           <canvas id="maskCanvas" class="wm-canvas wm-mask hidden"></canvas>
+          <div id="scanOverlay" class="scan-overlay hidden" aria-hidden="true">
+            <div class="scan-line"></div>
+            <span class="scan-label">Scanning for watermarks…</span>
+          </div>
         </div>
 
         <div class="card-actions">
@@ -84,14 +63,45 @@
           <button id="compareBtn" class="ghost" type="button" disabled>👁 Hold to compare</button>
           <button id="downloadBtn" class="ghost" type="button" disabled>⬇ Download PNG</button>
         </div>
-        <p class="wm-note">Tip: paint a little beyond the edges of the watermark for the cleanest result. Works best on your own images and on smooth or lightly textured backgrounds.</p>
+
+        <button id="manualToggle" class="manual-toggle" type="button" aria-expanded="false">Manual adjust (brush) — if auto misses something</button>
+
+        <div id="manualPanel" class="manual-panel hidden">
+          <div class="wm-toolbar" role="toolbar" aria-label="Watermark selection tools">
+            <div class="tool-segment" role="group" aria-label="Tool">
+              <button id="brushTool" class="tool-btn active" type="button" disabled>🖌 Brush</button>
+              <button id="rectTool" class="tool-btn" type="button" disabled>▭ Rectangle</button>
+              <button id="eraserTool" class="tool-btn" type="button" disabled>⌫ Eraser</button>
+            </div>
+            <div class="wm-toolbar-row">
+              <label class="brush-size">
+                <span>Brush size <span id="brushSizeValue">36</span></span>
+                <input id="brushSize" type="range" min="6" max="160" value="36" disabled />
+              </label>
+              <div class="tool-group">
+                <button id="undoBtn" class="tool-btn" type="button" disabled>↩ Undo</button>
+                <button id="clearMaskBtn" class="tool-btn" type="button" disabled>Clear selection</button>
+              </div>
+            </div>
+            <div class="wm-presets" aria-label="Quick select a corner watermark">
+              <span>Quick select:</span>
+              <button class="preset-btn" type="button" data-preset="bottom-right" disabled>Bottom-right</button>
+              <button class="preset-btn" type="button" data-preset="bottom-left" disabled>Bottom-left</button>
+              <button class="preset-btn" type="button" data-preset="top-right" disabled>Top-right</button>
+              <button class="preset-btn" type="button" data-preset="top-left" disabled>Top-left</button>
+            </div>
+          </div>
+          <button id="manualRemoveBtn" class="primary manual-remove" type="button" disabled>Remove selected area</button>
+        </div>
+
+        <p class="wm-note">Auto mode finds white, black and grey text/logo watermarks — in corners, across the centre, or tiled. Works best on your own images and on smooth or lightly textured backgrounds.</p>
       </section>
     </main>
 
     <section class="features" id="features">
       <div class="feature">
-        <div class="feature-icon">🖌</div>
-        <div><h3>Brush, rectangle &amp; eraser</h3><p>Select exactly the watermark, logo or text you want gone — then undo or refine the selection.</p></div>
+        <div class="feature-icon">◎</div>
+        <div><h3>Automatic detection</h3><p>One click scans the image and removes every watermark it finds — corner, centre or tiled.</p></div>
       </div>
       <div class="feature">
         <div class="feature-icon">✦</div>
@@ -104,7 +114,7 @@
     </section>
 
     <footer class="site">
-      <p>ClearCut — upload or paste an image, paint over the watermark, download the cleaned PNG. Please only edit images you own or have permission to edit.</p>
+      <p>ClearCut — upload or paste an image, click Remove Watermark, download the cleaned PNG. Please only edit images you own or have permission to edit.</p>
       <p class="credit">Created by <strong>Kausar Mia</strong></p>
       <nav class="social-links" aria-label="Social media links">
         <a href="https://www.linkedin.com/in/kausar-mia-developer/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><i class="fa-brands fa-linkedin-in" aria-hidden="true"></i></a>
@@ -115,6 +125,6 @@
     </footer>
   </div>
 
-  <script src="watermark.js?v=3"></script>
+  <script src="watermark.js?v=5"></script>
 </body>
 </html>
