@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClearCut — Watermark Remover</title>
+  <meta name="description" content="Remove a watermark, logo or unwanted text from your own image. Upload or paste, paint over the watermark, and download the cleaned image. Everything runs in your browser." />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="site">
+      <a class="logo logo-link" href="index.html"><span class="logo-mark">✂</span>Clear<span>Cut</span></a>
+      <nav class="main">
+        <a href="index.html">Background Remover</a>
+        <a href="watermark-remover.html" class="active">Watermark Remover</a>
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <div class="header-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark / light mode" title="Dark / light mode">🌙</button>
+      </div>
+    </header>
+
+    <main class="wm-hero" id="tool">
+      <section>
+        <span class="badge">✦ SMART FILL</span>
+        <h1>Remove image<br /><span class="accent">watermark easily</span></h1>
+        <p class="lead">Upload or paste your image, paint over the watermark, logo or unwanted text, and ClearCut fills that area from the surrounding pixels — right in your browser, no uploads to a server.</p>
+
+        <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload an image">
+          <div class="drop-icon">☁</div>
+          <span class="upload-btn">Upload an image</span>
+          <p class="drop-sub">or drag &amp; drop, or paste with Ctrl+V<br />PNG, JPG, WebP up to 20 MB</p>
+          <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        </section>
+
+        <p class="sample-line">No image handy? <button id="sampleBtn" class="link-btn" type="button">Try a sample image</button></p>
+
+        <ol class="steps" id="how">
+          <li><strong>1. Upload / paste</strong> your image.</li>
+          <li><strong>2. Paint</strong> over the watermark with the brush or rectangle tool.</li>
+          <li><strong>3. Remove &amp; download</strong> the cleaned PNG.</li>
+        </ol>
+
+        <p id="status" class="status" role="status">Upload or paste an image to start.</p>
+      </section>
+
+      <section class="card wm-card">
+        <div class="wm-toolbar" role="toolbar" aria-label="Watermark selection tools">
+          <div class="tool-group" role="group" aria-label="Tool">
+            <button id="brushTool" class="tool-btn active" type="button" disabled>🖌 Brush</button>
+            <button id="rectTool" class="tool-btn" type="button" disabled>▭ Rectangle</button>
+            <button id="eraserTool" class="tool-btn" type="button" disabled>⌫ Eraser</button>
+          </div>
+          <label class="brush-size">
+            Brush size <span id="brushSizeValue">36</span>
+            <input id="brushSize" type="range" min="6" max="160" value="36" disabled />
+          </label>
+          <div class="tool-group">
+            <button id="undoBtn" class="tool-btn" type="button" disabled>↩ Undo</button>
+            <button id="clearMaskBtn" class="tool-btn" type="button" disabled>Clear selection</button>
+          </div>
+        </div>
+
+        <div class="wm-presets" aria-label="Quick select a corner watermark">
+          <span>Quick select:</span>
+          <button class="preset-btn" type="button" data-preset="bottom-right" disabled>Bottom-right</button>
+          <button class="preset-btn" type="button" data-preset="bottom-left" disabled>Bottom-left</button>
+          <button class="preset-btn" type="button" data-preset="top-right" disabled>Top-right</button>
+          <button class="preset-btn" type="button" data-preset="top-left" disabled>Top-left</button>
+        </div>
+
+        <div id="stage" class="wm-stage">
+          <p id="stagePlaceholder" class="wm-placeholder">Your image will appear here.<br />Then paint over the watermark.</p>
+          <canvas id="imageCanvas" class="wm-canvas hidden"></canvas>
+          <canvas id="maskCanvas" class="wm-canvas wm-mask hidden"></canvas>
+        </div>
+
+        <div class="card-actions">
+          <button id="removeBtn" class="primary" type="button" disabled>✦ Remove Watermark</button>
+          <button id="compareBtn" class="ghost" type="button" disabled>👁 Hold to compare</button>
+          <button id="downloadBtn" class="ghost" type="button" disabled>⬇ Download PNG</button>
+        </div>
+        <p class="wm-note">Tip: paint a little beyond the edges of the watermark for the cleanest result. Works best on your own images and on smooth or lightly textured backgrounds.</p>
+      </section>
+    </main>
+
+    <section class="features" id="features">
+      <div class="feature">
+        <div class="feature-icon">🖌</div>
+        <div><h3>Brush, rectangle &amp; eraser</h3><p>Select exactly the watermark, logo or text you want gone — then undo or refine the selection.</p></div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">✦</div>
+        <div><h3>Smart fill</h3><p>The marked area is rebuilt from the surrounding pixels, so gradients and backgrounds blend naturally.</p></div>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🛡</div>
+        <div><h3>Private &amp; secure</h3><p>Your images never leave your computer. Everything runs locally in your browser.</p></div>
+      </div>
+    </section>
+
+    <footer class="site">
+      <p>ClearCut — upload or paste an image, paint over the watermark, download the cleaned PNG. Please only edit images you own or have permission to edit.</p>
+      <p class="credit">Created by <strong>Kausar Mia</strong></p>
+      <nav class="social-links" aria-label="Social media links">
+        <a href="https://www.linkedin.com/in/kausar-mia-developer/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><i class="fa-brands fa-linkedin-in" aria-hidden="true"></i></a>
+        <a href="https://www.facebook.com/kausar017" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><i class="fa-brands fa-facebook-f" aria-hidden="true"></i></a>
+        <a href="https://github.com/kausar017" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><i class="fa-brands fa-github" aria-hidden="true"></i></a>
+        <a href="https://wa.me/8801786876781" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></a>
+      </nav>
+    </footer>
+  </div>
+
+  <script src="watermark.js"></script>
+</body>
+</html>

@@ -51,9 +51,11 @@ header.site {
   background: var(--accent); color: #fff; font-size: 1.1rem;
 }
 .logo span { color: var(--accent); }
-nav.main { display: flex; gap: 34px; }
-nav.main a { color: var(--muted); text-decoration: none; font-weight: 500; }
+nav.main { display: flex; gap: 30px; flex-wrap: wrap; justify-content: center; }
+nav.main a { color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
 nav.main a:hover { color: var(--accent); }
+nav.main a.active { color: var(--accent); font-weight: 700; }
+.logo-link { color: var(--text); text-decoration: none; }
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
 .theme-toggle {
@@ -67,7 +69,11 @@ nav.main a:hover { color: var(--accent); }
   display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px;
   align-items: center; padding: 36px 0 56px;
 }
-@media (max-width: 900px) { .hero { grid-template-columns: 1fr; } nav.main { display: none; } }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  header.site { flex-wrap: wrap; gap: 14px; }
+  nav.main { order: 3; width: 100%; gap: 18px; justify-content: flex-start; }
+}
 
 .badge {
   display: inline-block; padding: 6px 14px; border-radius: 99px;
@@ -210,3 +216,56 @@ footer.site .credit strong { color: var(--text); }
 }
 
 .hidden { display: none !important; }
+
+/* --- Watermark remover page -------------------------------------------- */
+.wm-hero {
+  display: grid; grid-template-columns: 1fr 1.25fr; gap: 48px;
+  align-items: start; padding: 36px 0 56px;
+}
+@media (max-width: 900px) { .wm-hero { grid-template-columns: 1fr; } }
+
+.sample-line { color: var(--muted); margin: 14px 0 0; font-size: .95rem; }
+.link-btn {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline;
+}
+.steps { margin: 22px 0 6px; padding: 0; list-style: none; color: var(--muted); line-height: 1.9; }
+.steps strong { color: var(--text); }
+
+.wm-toolbar {
+  display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center;
+  justify-content: space-between; margin-bottom: 12px;
+}
+.tool-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.tool-btn, .preset-btn {
+  padding: 9px 14px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font-size: .9rem; font-weight: 600;
+}
+.tool-btn:hover:not(:disabled), .preset-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.tool-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.brush-size {
+  display: flex; align-items: center; gap: 10px;
+  font-size: .88rem; color: var(--muted); font-weight: 600;
+}
+.brush-size input[type="range"] { width: 130px; accent-color: var(--accent); }
+
+.wm-presets {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-bottom: 14px; color: var(--muted); font-size: .88rem; font-weight: 600;
+}
+.preset-btn { padding: 6px 12px; font-size: .84rem; border-radius: 99px; }
+
+.wm-stage {
+  position: relative; border-radius: 16px; overflow: hidden;
+  background: var(--surface-soft); min-height: 320px;
+  display: flex; align-items: center; justify-content: center;
+}
+.wm-stage.dragging { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.wm-placeholder { color: var(--muted); text-align: center; line-height: 1.7; padding: 24px; margin: 0; }
+.wm-canvas { display: block; width: 100%; height: auto; }
+.wm-mask {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  cursor: crosshair; touch-action: none;
+}
+.wm-note { color: var(--muted); font-size: .88rem; line-height: 1.55; margin: 14px 0 0; }
