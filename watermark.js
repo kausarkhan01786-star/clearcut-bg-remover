@@ -225,7 +225,7 @@ function boxBlurGray(src, width, height, radius) {
   return out;
 }
 
-function detectWatermarkMask(data, width, height) {
+function detectWithParams(data, width, height, p) {
   const total = width * height;
   const gray = new Float32Array(total);
   const spread = new Float32Array(total);
@@ -237,27 +237,26 @@ function detectWatermarkMask(data, width, height) {
   const blurRadius = Math.max(8, Math.min(20, Math.round(width / 100)));
   const blur = boxBlurGray(gray, width, height, blurRadius);
   const isOverlayPixel = (i) =>
-    (gray[i] >= 160 || gray[i] <= 115) && spread[i] <= 42;
+    (gray[i] >= p.brightMin || gray[i] <= p.darkMax) && spread[i] <= p.spreadMax;
 
   const cand = new Uint8Array(total);
   for (let i = 0; i < total; i++) {
-    if (Math.abs(gray[i] - blur[i]) >= 18 && isOverlayPixel(i)) cand[i] = 1;
+    if (Math.abs(gray[i] - blur[i]) >= p.diff && isOverlayPixel(i)) cand[i] = 1;
   }
 
   const groupRadius = Math.max(2, Math.round(width / 400));
   const grouped = dilateMask(cand, width, height, groupRadius);
   const seen = new Uint8Array(total);
-  const mask = new Uint8Array(total);
   const kept = [];
   const minCand = Math.max(40, Math.round(total * 0.00012));
-  const minHeight = Math.max(12, Math.round(height * 0.021));
+  const minHeight = Math.max(11, Math.round(height * p.minHeightRatio));
 
   for (let s = 0; s < total; s++) {
     if (!grouped[s] || seen[s]) continue;
     const stack = [s];
     seen[s] = 1;
     const pixels = [];
-    let candCount = 0, spreadSum = 0, diffSum = 0;
+    let candCount = 0, spreadSum = 0, diffSum = 0, graySum = 0;
     let minX = width, maxX = 0, minY = height, maxY = 0;
     while (stack.length) {
       const idx = stack.pop();
@@ -271,6 +270,7 @@ function detectWatermarkMask(data, width, height) {
       if (cand[idx]) {
         candCount++;
         spreadSum += spread[idx];
+        graySum += gray[idx];
         diffSum += Math.abs(gray[idx] - blur[idx]);
       }
       for (let dy = -1; dy <= 1; dy++) {
@@ -291,22 +291,45 @@ function detectWatermarkMask(data, width, height) {
       candCount >= minCand &&
       bw <= width * 0.55 &&
       bh >= minHeight && bh <= height * 0.17 &&
-      fill >= 0.15 &&
-      (meanSpread <= 26 || (bh >= height * 0.06 && meanSpread <= 34)) &&
-      meanDiff >= 23;
+      fill >= p.fillMin &&
+      (meanSpread <= p.meanSpreadMax ||
+        (bh >= height * 0.06 && meanSpread <= p.meanSpreadMax + 8)) &&
+      meanDiff >= p.meanDiffMin;
     if (keep) {
-      kept.push({ cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, bw, bh });
-      for (const p of pixels) mask[p] = 1;
+      kept.push({
+        cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, bw, bh,
+        candCount, meanGray: candCount ? graySum / candCount : 0, meanDiff, meanSpread, pixels,
+      });
     }
   }
 
-  // Text-line extension: if kept regions line up, sweep a band along the
+  // Coherence: how much of the found area shares a similar height/colour,
+  // like pieces of one watermark. Used to judge the relaxed passes.
+  let coherence = 1;
+  if (kept.length > 3) {
+    const totalCand = kept.reduce((a, c) => a + c.candCount, 0);
+    let bestArea = 0;
+    for (const seed of kept) {
+      const area = kept
+        .filter((c) => c.bh >= seed.bh * 0.55 && c.bh <= seed.bh * 1.8 &&
+                       Math.abs(c.meanGray - seed.meanGray) <= 50)
+        .reduce((a, c) => a + c.candCount, 0);
+      if (area > bestArea) bestArea = area;
+    }
+    coherence = totalCand ? bestArea / totalCand : 0;
+  }
+  const chosen = kept;
+
+  const mask = new Uint8Array(total);
+  for (const c of chosen) for (const px of c.pixels) mask[px] = 1;
+
+  // Text-line extension: if chosen regions line up, sweep a band along the
   // line with a lower threshold to catch faint letters the first pass missed.
-  if (kept.length >= 3) {
-    const mx = kept.reduce((a, c) => a + c.cx, 0) / kept.length;
-    const my = kept.reduce((a, c) => a + c.cy, 0) / kept.length;
+  if (chosen.length >= 3) {
+    const mx = chosen.reduce((a, c) => a + c.cx, 0) / chosen.length;
+    const my = chosen.reduce((a, c) => a + c.cy, 0) / chosen.length;
     let sxx = 0, syy = 0, sxy = 0;
-    for (const c of kept) {
+    for (const c of chosen) {
       sxx += (c.cx - mx) ** 2;
       syy += (c.cy - my) ** 2;
       sxy += (c.cx - mx) * (c.cy - my);
@@ -316,11 +339,11 @@ function detectWatermarkMask(data, width, height) {
     const varU = sxx * ux * ux + 2 * sxy * ux * uy + syy * uy * uy;
     const varV = sxx * uy * uy - 2 * sxy * ux * uy + syy * ux * ux;
     if (varV > varU) { const t = ux; ux = -uy; uy = t; }
-    const ts = kept.map((c) => (c.cx - mx) * ux + (c.cy - my) * uy);
-    const vs = kept.map((c) => -(c.cx - mx) * uy + (c.cy - my) * ux);
+    const ts = chosen.map((c) => (c.cx - mx) * ux + (c.cy - my) * uy);
+    const vs = chosen.map((c) => -(c.cx - mx) * uy + (c.cy - my) * ux);
     const resid = Math.sqrt(vs.reduce((a, v) => a + v * v, 0) / vs.length);
     const extent = Math.max(...ts) - Math.min(...ts);
-    const halfThick = Math.max(...kept.map((c) => c.bh)) * 0.85;
+    const halfThick = Math.max(...chosen.map((c) => c.bh)) * 0.85;
     if (resid < halfThick && extent > width * 0.07) {
       const tMin = Math.min(...ts) - extent * 0.55;
       const tMax = Math.max(...ts) + extent * 0.55;
@@ -330,7 +353,7 @@ function detectWatermarkMask(data, width, height) {
           const v = -(x - mx) * uy + (y - my) * ux;
           if (t < tMin || t > tMax || Math.abs(v) > halfThick) continue;
           const i = y * width + x;
-          if (Math.abs(gray[i] - blur[i]) >= 9 && isOverlayPixel(i)) mask[i] = 1;
+          if (Math.abs(gray[i] - blur[i]) >= p.diff * 0.5 && isOverlayPixel(i)) mask[i] = 1;
         }
       }
     }
@@ -339,7 +362,44 @@ function detectWatermarkMask(data, width, height) {
   const finalMask = dilateMask(mask, width, height, 2);
   let covered = 0;
   for (let i = 0; i < total; i++) if (finalMask[i]) covered++;
-  return { mask: finalMask, regions: kept.length, coverage: covered / total };
+  const candTotal = chosen.reduce((a, c) => a + c.candCount, 0);
+  return {
+    mask: finalMask, regions: chosen.length, coverage: covered / total, coherence,
+    meanDiff: candTotal ? chosen.reduce((a, c) => a + c.meanDiff * c.candCount, 0) / candTotal : 0,
+    meanSpread: candTotal ? chosen.reduce((a, c) => a + c.meanSpread * c.candCount, 0) / candTotal : 99,
+  };
+}
+
+// Try several sensitivity settings in order: standard first, then a strict
+// pass for strong watermarks on busy photos, a relaxed pass for faint ones,
+// and a pass that allows coloured logos. First sane result wins.
+function detectWatermarkMask(data, width, height) {
+  const passes = [
+    { diff: 18, spreadMax: 42, brightMin: 160, darkMax: 115, fillMin: 0.15, meanSpreadMax: 26, meanDiffMin: 23, minHeightRatio: 0.021 },
+    { diff: 30, spreadMax: 34, brightMin: 170, darkMax: 100, fillMin: 0.18, meanSpreadMax: 22, meanDiffMin: 34, minHeightRatio: 0.018 },
+    { diff: 12, spreadMax: 58, brightMin: 145, darkMax: 132, fillMin: 0.12, meanSpreadMax: 40, meanDiffMin: 16, minHeightRatio: 0.016 },
+    { diff: 30, spreadMax: 95, brightMin: 0, darkMax: 255, fillMin: 0.18, meanSpreadMax: 60, meanDiffMin: 36, minHeightRatio: 0.018 },
+  ];
+  const sane = (r) => r.regions > 0 && r.coverage >= 0.0005 && r.coverage <= 0.28;
+  const standard = detectWithParams(data, width, height, passes[0]);
+  const strict = detectWithParams(data, width, height, passes[1]);
+  // The strict pass sometimes finds much more (e.g. outline-only text);
+  // prefer it only when it clearly beats the standard pass.
+  let best = standard;
+  if (sane(strict) && (!sane(standard) ||
+      (strict.regions >= 2 && strict.coverage >= standard.coverage * 2.5))) {
+    best = strict;
+  }
+  if (sane(best)) return best;
+  // Faint watermarks: relaxed pass, with a coverage cap against texture.
+  const relaxed = detectWithParams(data, width, height, passes[2]);
+  if (sane(relaxed) && relaxed.coverage <= 0.12) return relaxed;
+  // Coloured logos: only when nothing else found anything, tightly capped.
+  const coloured = detectWithParams(data, width, height, passes[3]);
+  if (sane(coloured) && coloured.coverage <= 0.06 && coloured.regions <= 30) {
+    return coloured;
+  }
+  return standard;
 }
 
 // ---------------------------------------------------------------------------
@@ -859,5 +919,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { inpaintImageData, dilateMask, detectWatermarkMask };
+  module.exports = { inpaintImageData, dilateMask, detectWatermarkMask, detectWithParams };
 }
