@@ -300,9 +300,10 @@ footer.site .credit strong { color: var(--text); }
   cursor: crosshair; touch-action: none;
 }
 .wm-card .card-actions {
-  display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; margin-top: 0;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0;
 }
-.wm-card .card-actions button { min-height: 50px; }
+.wm-card .card-actions button { min-height: 50px; white-space: nowrap; }
+.wm-card .card-actions .primary { grid-column: 1 / -1; }
 .wm-note { color: var(--muted); font-size: .88rem; line-height: 1.55; margin: 0; }
 
 @media (max-width: 900px) {
